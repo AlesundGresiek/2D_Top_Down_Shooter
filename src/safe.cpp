@@ -15,7 +15,6 @@ private:
 
 public:
     Person(int eHp, float eSpeed) : hp(eHp), speed(eSpeed) {}
-    virtual ~Person() {}
 
     int getHp() const { return hp; }
     void setHp(int newHp) { hp = newHp; }
@@ -192,7 +191,8 @@ public:
             reloadSounds[doneReloadClicks]->play();
 
         doneReloadClicks++;
-        if (doneReloadClicks == totalReloadClicks) {
+        if (doneReloadClicks == totalReloadClicks)
+        {
             state = true;
             magAmmo = magCapacity;
             doneReloadClicks -= totalReloadClicks;
@@ -200,7 +200,8 @@ public:
     }
 };
 
-struct SpriteOutline {
+class SpriteOutline {
+    public:
     sf::Vector2f *points = nullptr;
     int count = 0;
 
@@ -973,14 +974,21 @@ int main()
     if (!font.openFromFile("Minecraft.ttf"))
         return -1;
 
-    sf::SoundBuffer hoverBuf, letsGoBuf, gameOverBuf;
+    sf::SoundBuffer hoverBuf, letsGoBuf, gameOverBuf, mainMenuMusicBuf;
     if (!hoverBuf.loadFromFile("hover.wav")) return -1;
     if (!letsGoBuf.loadFromFile("letsgo.wav")) return -1;
     if (!gameOverBuf.loadFromFile("gameOverSound.mp3")) return -1;
+    if (!mainMenuMusicBuf.loadFromFile("MainMenuMusic.wav")) return -1;
 
     sf::Sound hoverSound(hoverBuf);
+    hoverSound.setVolume(10);
     sf::Sound letsGoSound(letsGoBuf);
+    letsGoSound.setVolume(30);
     sf::Sound gameOverSound(gameOverBuf);
+    gameOverSound.setVolume(80);
+    sf::Sound mainMenuMusicSound(mainMenuMusicBuf);
+    mainMenuMusicSound.setLooping(true);
+    mainMenuMusicSound.setVolume(200);
 
     int gameState = 0; // 0 = menu, 1 = gameplay, 2 = game over
     string userName = "Guest";
@@ -1047,6 +1055,7 @@ int main()
                 centerText(nameInputText, {800.f, 550.f});
 
                 bool guestHovered = false, userHovered = false, exitHovered = false;
+                mainMenuMusicSound.play();
 
                 while (window.isOpen() && gameState == 0)
                 {
@@ -1084,6 +1093,7 @@ int main()
                                         userName = inputName;
                                         isEnteringName = false;
                                         letsGoSound.play();
+                                        mainMenuMusicSound.stop();
                                         gameState = 1;
                                     }
                                 }
@@ -1114,6 +1124,7 @@ int main()
                                     userName = "Guest";
                                     isEnteringName = false;
                                     letsGoSound.play();
+                                    mainMenuMusicSound.stop();
                                     gameState = 1;
                                 }
                                 else if (playAsUserButton.getGlobalBounds().contains(mousePosF))
@@ -1234,6 +1245,11 @@ int main()
                     sf::Sound(srShootBuf)
                 };
 
+                for(int i = 0; i < 5; i++)
+                {
+                    shootSounds[i].setVolume(30);   
+                }
+
                 sf::Sound pistolR1Snd(pistolR1Buf), pistolR2Snd(pistolR2Buf), pistolR3Snd(pistolR3Buf);
                 sf::Sound smgR1Snd(smgR1Buf), smgR2Snd(smgR2Buf), smgR3Snd(smgR3Buf);
                 sf::Sound rifleR1Snd(rifleR1Buf), rifleR2Snd(rifleR2Buf), rifleR3Snd(rifleR3Buf);
@@ -1250,6 +1266,7 @@ int main()
 
                 sf::Sound deathSounds[3] = { sf::Sound(die1Buf), sf::Sound(die2Buf), sf::Sound(die3Buf) };
                 sf::Sound walkSound(walkBuf);
+                walkSound.setVolume(50);
                 sf::Sound nextRoundSound(nextRoundBuf);
                 sf::Sound emptyMagSound(emptyMagBuf);
 
