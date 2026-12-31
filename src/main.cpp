@@ -15,7 +15,6 @@ private:
 
 public:
     Person(int eHp, float eSpeed) : hp(eHp), speed(eSpeed) {}
-    virtual ~Person() {}
 
     int getHp() const { return hp; }
     void setHp(int newHp) { hp = newHp; }
