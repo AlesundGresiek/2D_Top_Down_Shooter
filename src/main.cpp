@@ -8,6 +8,8 @@
 
 using namespace std;
 
+class Game;
+
 class Text : public sf::Text {
 public:
     Text(const sf::Font& font, const string& str = "") : sf::Text(font, str) {}
@@ -402,27 +404,6 @@ void updateButtonHover(sf::RectangleShape& button, sf::Vector2f mousePosF,
     wasHovered = isHovered;
 }
 
-void drawEnemyWithHitFlash(sf::RenderWindow& window, Sprite& sprite, Enemy* enemy)
-{
-    sprite.setPosition(enemy->getPosition());
-    sprite.setColor(sf::Color::White);
-    window.draw(sprite);
-
-    if (enemy->getIsHit())
-    {
-        if (enemy->getHitElapsedMs() >= 100)
-        {
-            enemy->clearHit();
-        }
-        else
-        {
-            sprite.setColor(sf::Color(255, 255, 255, 90));
-            window.draw(sprite, sf::RenderStates(sf::BlendAdd));
-            sprite.setColor(sf::Color::White);
-        }
-    }
-}
-
 class Window {
 private:
     sf::RenderWindow window;
@@ -595,98 +576,15 @@ public:
         window.draw(userNameText);
     }
 
-    template <typename ShootCallback>
-    void getInput(Player& p, Gun* g[5], int& equippedGunType, bool& showTrajectory,
-                  sf::Clock& fireRateClock, int roundCount,
-                  sf::Sound* gunReloadSounds[5][5], sf::Sound& emptyMagSound,
+    void getInput(Player& p, Enemy* normal[], Enemy* fast[], Enemy* tank[],
+                  Sprite& normalSprite, Sprite& fastSprite, Sprite& tankSprite,
+                  Gun* g[5], int& equippedGunType, bool& showTrajectory,
+                  sf::Clock& fireRateClock, bool& isFiringSprite, sf::Clock& firingSpriteClock,
+                  int roundCount, sf::Sound shootSounds[5], sf::Sound* gunReloadSounds[5][5],
+                  sf::Sound& emptyMagSound,
                   sf::RectangleShape& pauseButton, bool& isPaused,
                   sf::RectangleShape& muteButton, bool& isMuted,
-                  ShootCallback onShoot)
-    {
-        while (const std::optional event = window.pollEvent())
-        {
-            if (event->is<sf::Event::Closed>())
-                window.close();
-
-            if (const auto* resized = event->getIf<sf::Event::Resized>())
-            {
-                updateView(resized->size);
-                window.setView(view);
-            }
-
-            if (const auto* mouseBtn = event->getIf<sf::Event::MouseButtonPressed>())
-            {
-                if (mouseBtn->button == sf::Mouse::Button::Left)
-                {
-                    sf::Vector2f mousePosF = getMouseCoords();
-                    if (pauseButton.getGlobalBounds().contains(mousePosF))
-                    {
-                        isPaused = !isPaused;
-                    }
-                    else if (muteButton.getGlobalBounds().contains(mousePosF))
-                    {
-                        isMuted = !isMuted;
-                        sf::Listener::setGlobalVolume(isMuted ? 0.f : 100.f);
-                    }
-                    else if (!isPaused && (!g[equippedGunType]->getState() || g[equippedGunType]->getMagAmmo() <= 0))
-                    {
-                        emptyMagSound.play();
-                    }
-                }
-                if (!isPaused && mouseBtn->button == sf::Mouse::Button::Right)
-                    showTrajectory = true;
-            }
-
-            if (event->is<sf::Event::MouseButtonReleased>())
-            {
-                if (event->getIf<sf::Event::MouseButtonReleased>()->button == sf::Mouse::Button::Right)
-                    showTrajectory = false;
-            }
-
-            if (const auto* key = event->getIf<sf::Event::KeyPressed>())
-            {
-                if (key->code == sf::Keyboard::Key::F11)
-                    toggleFullscreen();
-
-                if (!isPaused && key->code == sf::Keyboard::Key::R)
-                {
-                    if (g[equippedGunType]->getMagAmmo() != g[equippedGunType]->getMagCapacity())
-                    {
-                        g[equippedGunType]->setState(false);
-                        g[equippedGunType]->reload(gunReloadSounds[equippedGunType]);
-                    }
-                }
-                if (!isPaused && key->code == sf::Keyboard::Key::Num1) equippedGunType = 0;
-                if (!isPaused && key->code == sf::Keyboard::Key::Num2 && roundCount > 1) equippedGunType = 1;
-                if (!isPaused && key->code == sf::Keyboard::Key::Num3 && roundCount > 2) equippedGunType = 2;
-                if (!isPaused && key->code == sf::Keyboard::Key::Num4 && roundCount > 3) equippedGunType = 3;
-                if (!isPaused && key->code == sf::Keyboard::Key::Num5 && roundCount > 4) equippedGunType = 4;
-            }
-        }
-
-        if (isPaused)
-            return;
-
-        sf::Vector2f mousePosF = getMouseCoords();
-        sf::Vector2f playerCenter = p.getPosition() + sf::Vector2f(50.f, 50.f);
-
-        sf::Vector2f aimDir = mousePosF - playerCenter;
-        p.setRotationDeg(std::atan2(aimDir.y, aimDir.x) * 180.f / 3.14159265f + 90.f);
-
-        bool overTopRightButton = pauseButton.getGlobalBounds().contains(mousePosF) ||
-                                  muteButton.getGlobalBounds().contains(mousePosF);
-
-        if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) &&
-            !overTopRightButton &&
-            fireRateClock.getElapsedTime().asMilliseconds() >= g[equippedGunType]->getFireRateInMS())
-        {
-            p.setTrajectory(playerCenter, mousePosF);
-            onShoot();
-        }
-
-        if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Right))
-            p.setTrajectory(playerCenter, mousePosF);
-    }
+                  Game* game);
 
     void render(sf::Font& font, Sprite& backgroundSprite,
                 Player& p, Sprite& activePlayerSprite,
@@ -707,16 +605,76 @@ public:
         window.draw(activePlayerSprite);
 
         for (int i = 0; i < 20; i++)
+        {
             if (normal[i]->getIsSpawned() && normal[i]->getHp() > 0)
-                drawEnemyWithHitFlash(window, normalEnemySprite, normal[i]);
+            {
+                normalEnemySprite.setPosition(normal[i]->getPosition());
+                normalEnemySprite.setColor(sf::Color::White);
+                window.draw(normalEnemySprite);
+
+                if (normal[i]->getIsHit())
+                {
+                    if (normal[i]->getHitElapsedMs() >= 100)
+                    {
+                        normal[i]->clearHit();
+                    }
+                    else
+                    {
+                        normalEnemySprite.setColor(sf::Color(255, 255, 255, 90));
+                        window.draw(normalEnemySprite, sf::RenderStates(sf::BlendAdd));
+                        normalEnemySprite.setColor(sf::Color::White);
+                    }
+                }
+            }
+        }
 
         for (int i = 0; i < 15; i++)
+        {
             if (fast[i]->getIsSpawned() && fast[i]->getHp() > 0)
-                drawEnemyWithHitFlash(window, fastEnemySprite, fast[i]);
+            {
+                fastEnemySprite.setPosition(fast[i]->getPosition());
+                fastEnemySprite.setColor(sf::Color::White);
+                window.draw(fastEnemySprite);
+
+                if (fast[i]->getIsHit())
+                {
+                    if (fast[i]->getHitElapsedMs() >= 100)
+                    {
+                        fast[i]->clearHit();
+                    }
+                    else
+                    {
+                        fastEnemySprite.setColor(sf::Color(255, 255, 255, 90));
+                        window.draw(fastEnemySprite, sf::RenderStates(sf::BlendAdd));
+                        fastEnemySprite.setColor(sf::Color::White);
+                    }
+                }
+            }
+        }
 
         for (int i = 0; i < 15; i++)
+        {
             if (tank[i]->getIsSpawned() && tank[i]->getHp() > 0)
-                drawEnemyWithHitFlash(window, tankEnemySprite, tank[i]);
+            {
+                tankEnemySprite.setPosition(tank[i]->getPosition());
+                tankEnemySprite.setColor(sf::Color::White);
+                window.draw(tankEnemySprite);
+
+                if (tank[i]->getIsHit())
+                {
+                    if (tank[i]->getHitElapsedMs() >= 100)
+                    {
+                        tank[i]->clearHit();
+                    }
+                    else
+                    {
+                        tankEnemySprite.setColor(sf::Color(255, 255, 255, 90));
+                        window.draw(tankEnemySprite, sf::RenderStates(sf::BlendAdd));
+                        tankEnemySprite.setColor(sf::Color::White);
+                    }
+                }
+            }
+        }
 
         if (showTrajectory && g->getState())
             p.drawTrajectory(window);
@@ -800,80 +758,6 @@ private:
             default:
                 normalEnemiesInRound = 20; fastEnemiesInRound = 15; tankEnemiesInRound = 15;
                 enemiesToSpawnInRound = 50; enemySpawnRateinSeconds = 0.25; break;
-        }
-    }
-
-    void shoot(Player& p, Enemy* normal[], Enemy* fast[], Enemy* tank[],
-               Sprite& normalSprite, Sprite& fastSprite, Sprite& tankSprite,
-               Gun* g, sf::Clock& fireRateClock,
-               bool& isFiringSprite, sf::Clock& firingSpriteClock,
-               sf::Sound& shootSound, sf::Sound* reloadSounds[5])
-    {
-        fireRateClock.restart();
-        if (!g->getState() || g->getMagAmmo() <= 0)
-            return;
-
-        shootSound.play();
-        isFiringSprite = true;
-        firingSpriteClock.restart();
-
-        g->decreaseAmmo();
-        if (g->getMagAmmo() == 0)
-        {
-            g->setState(false);
-            g->reload(reloadSounds);
-        }
-
-        sf::Vector2f start = p.getTrajectoryStart();
-        sf::Vector2f end = p.getTrajectoryEnd();
-
-        for (int i = 0; i < 20; i++)
-        {
-            if (normal[i]->getIsSpawned() && normal[i]->getHp() > 0)
-            {
-                normalSprite.setPosition(normal[i]->getPosition());
-                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
-                {
-                    sf::Vector2f point = start + (end - start) * interval;
-                    if (normalSprite.containsPoint(point))
-                    {
-                        normal[i]->reduceHealth(g->getBaseDamage());
-                        return;
-                    }
-                }
-            }
-        }
-        for (int i = 0; i < 15; i++)
-        {
-            if (fast[i]->getIsSpawned() && fast[i]->getHp() > 0)
-            {
-                fastSprite.setPosition(fast[i]->getPosition());
-                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
-                {
-                    sf::Vector2f point = start + (end - start) * interval;
-                    if (fastSprite.containsPoint(point))
-                    {
-                        fast[i]->reduceHealth(g->getBaseDamage());
-                        return;
-                    }
-                }
-            }
-        }
-        for (int i = 0; i < 15; i++)
-        {
-            if (tank[i]->getIsSpawned() && tank[i]->getHp() > 0)
-            {
-                tankSprite.setPosition(tank[i]->getPosition());
-                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
-                {
-                    sf::Vector2f point = start + (end - start) * interval;
-                    if (tankSprite.containsPoint(point))
-                    {
-                        tank[i]->reduceHealth(g->getBaseDamage());
-                        return;
-                    }
-                }
-            }
         }
     }
 
@@ -1521,17 +1405,13 @@ private:
             float deltaTime = deltaClock.restart().asSeconds();
 
             gameWindow.getInput(
-                playerObj, g, equippedGunType, showTrajectory,
-                fireRateClock, roundCount,
-                gunReloadSounds, emptyMagSound,
+                playerObj, normal, fast, tank,
+                normalEnemySprite, fastEnemySprite, tankEnemySprite,
+                g, equippedGunType, showTrajectory,
+                fireRateClock, isFiringSprite, firingSpriteClock,
+                roundCount, shootSounds, gunReloadSounds, emptyMagSound,
                 pauseButton, isPaused, muteButton, isMuted,
-                [&]() {
-                    shoot(playerObj, normal, fast, tank,
-                          normalEnemySprite, fastEnemySprite, tankEnemySprite,
-                          g[equippedGunType], fireRateClock,
-                          isFiringSprite, firingSpriteClock,
-                          shootSounds[equippedGunType], gunReloadSounds[equippedGunType]);
-                });
+                this);
 
             sf::Vector2f hoverMousePos = gameWindow.getMouseCoords();
             updateButtonHover(pauseButton, hoverMousePos, sf::Color(60, 60, 60), sf::Color(110, 110, 110), pauseHovered, hoverSound);
@@ -1715,7 +1595,182 @@ public:
         }
         return 0;
     }
+    
+    
+    void shoot(Player& p, Enemy* normal[], Enemy* fast[], Enemy* tank[],
+               Sprite& normalSprite, Sprite& fastSprite, Sprite& tankSprite,
+               Gun* g, sf::Clock& fireRateClock,
+               bool& isFiringSprite, sf::Clock& firingSpriteClock,
+               sf::Sound& shootSound, sf::Sound* reloadSounds[5])
+    {
+        fireRateClock.restart();
+        if (!g->getState() || g->getMagAmmo() <= 0)
+            return;
+
+        shootSound.play();
+        isFiringSprite = true;
+        firingSpriteClock.restart();
+
+        g->decreaseAmmo();
+        if (g->getMagAmmo() == 0)
+        {
+            g->setState(false);
+            g->reload(reloadSounds);
+        }
+
+        sf::Vector2f start = p.getTrajectoryStart();
+        sf::Vector2f end = p.getTrajectoryEnd();
+
+        for (int i = 0; i < 20; i++)
+        {
+            if (normal[i]->getIsSpawned() && normal[i]->getHp() > 0)
+            {
+                normalSprite.setPosition(normal[i]->getPosition());
+                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
+                {
+                    sf::Vector2f point = start + (end - start) * interval;
+                    if (normalSprite.containsPoint(point))
+                    {
+                        normal[i]->reduceHealth(g->getBaseDamage());
+                        return;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < 15; i++)
+        {
+            if (fast[i]->getIsSpawned() && fast[i]->getHp() > 0)
+            {
+                fastSprite.setPosition(fast[i]->getPosition());
+                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
+                {
+                    sf::Vector2f point = start + (end - start) * interval;
+                    if (fastSprite.containsPoint(point))
+                    {
+                        fast[i]->reduceHealth(g->getBaseDamage());
+                        return;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < 15; i++)
+        {
+            if (tank[i]->getIsSpawned() && tank[i]->getHp() > 0)
+            {
+                tankSprite.setPosition(tank[i]->getPosition());
+                for (float interval = 0.0f; interval <= 1.f; interval += 0.0001f)
+                {
+                    sf::Vector2f point = start + (end - start) * interval;
+                    if (tankSprite.containsPoint(point))
+                    {
+                        tank[i]->reduceHealth(g->getBaseDamage());
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
 };
+
+void Window::getInput(Player& p, Enemy* normal[], Enemy* fast[], Enemy* tank[],
+                      Sprite& normalSprite, Sprite& fastSprite, Sprite& tankSprite,
+                      Gun* g[5], int& equippedGunType, bool& showTrajectory,
+                      sf::Clock& fireRateClock, bool& isFiringSprite, sf::Clock& firingSpriteClock,
+                      int roundCount, sf::Sound shootSounds[5], sf::Sound* gunReloadSounds[5][5],
+                      sf::Sound& emptyMagSound,
+                      sf::RectangleShape& pauseButton, bool& isPaused,
+                      sf::RectangleShape& muteButton, bool& isMuted,
+                      Game* game)
+{
+    while (const std::optional event = window.pollEvent())
+    {
+        if (event->is<sf::Event::Closed>())
+            window.close();
+
+        if (const auto* resized = event->getIf<sf::Event::Resized>())
+        {
+            updateView(resized->size);
+            window.setView(view);
+        }
+
+        if (const auto* mouseBtn = event->getIf<sf::Event::MouseButtonPressed>())
+        {
+            if (mouseBtn->button == sf::Mouse::Button::Left)
+            {
+                sf::Vector2f mousePosF = getMouseCoords();
+                if (pauseButton.getGlobalBounds().contains(mousePosF))
+                {
+                    isPaused = !isPaused;
+                }
+                else if (muteButton.getGlobalBounds().contains(mousePosF))
+                {
+                    isMuted = !isMuted;
+                    sf::Listener::setGlobalVolume(isMuted ? 0.f : 100.f);
+                }
+                else if (!isPaused && (!g[equippedGunType]->getState() || g[equippedGunType]->getMagAmmo() <= 0))
+                {
+                    emptyMagSound.play();
+                }
+            }
+            if (!isPaused && mouseBtn->button == sf::Mouse::Button::Right)
+                showTrajectory = true;
+        }
+
+        if (event->is<sf::Event::MouseButtonReleased>())
+        {
+            if (event->getIf<sf::Event::MouseButtonReleased>()->button == sf::Mouse::Button::Right)
+                showTrajectory = false;
+        }
+
+        if (const auto* key = event->getIf<sf::Event::KeyPressed>())
+        {
+            if (key->code == sf::Keyboard::Key::F11)
+                toggleFullscreen();
+
+            if (!isPaused && key->code == sf::Keyboard::Key::R)
+            {
+                if (g[equippedGunType]->getMagAmmo() != g[equippedGunType]->getMagCapacity())
+                {
+                    g[equippedGunType]->setState(false);
+                    g[equippedGunType]->reload(gunReloadSounds[equippedGunType]);
+                }
+            }
+            if (!isPaused && key->code == sf::Keyboard::Key::Num1) equippedGunType = 0;
+            if (!isPaused && key->code == sf::Keyboard::Key::Num2 && roundCount > 1) equippedGunType = 1;
+            if (!isPaused && key->code == sf::Keyboard::Key::Num3 && roundCount > 2) equippedGunType = 2;
+            if (!isPaused && key->code == sf::Keyboard::Key::Num4 && roundCount > 3) equippedGunType = 3;
+            if (!isPaused && key->code == sf::Keyboard::Key::Num5 && roundCount > 4) equippedGunType = 4;
+        }
+    }
+
+    if (isPaused)
+        return;
+
+    sf::Vector2f mousePosF = getMouseCoords();
+    sf::Vector2f playerCenter = p.getPosition() + sf::Vector2f(50.f, 50.f);
+
+    sf::Vector2f aimDir = mousePosF - playerCenter;
+    p.setRotationDeg(std::atan2(aimDir.y, aimDir.x) * 180.f / 3.14159265f + 90.f);
+
+    bool overTopRightButton = pauseButton.getGlobalBounds().contains(mousePosF) ||
+                              muteButton.getGlobalBounds().contains(mousePosF);
+
+    if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) &&
+        !overTopRightButton &&
+        fireRateClock.getElapsedTime().asMilliseconds() >= g[equippedGunType]->getFireRateInMS())
+    {
+        p.setTrajectory(playerCenter, mousePosF);
+        game->shoot(p, normal, fast, tank,
+                         normalSprite, fastSprite, tankSprite,
+                         g[equippedGunType], fireRateClock,
+                         isFiringSprite, firingSpriteClock,
+                         shootSounds[equippedGunType], gunReloadSounds[equippedGunType]);
+    }
+
+    if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Right))
+        p.setTrajectory(playerCenter, mousePosF);
+}
 
 int main()
 {
