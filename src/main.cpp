@@ -93,7 +93,6 @@ public:
     }
 };
 
-// Base-from-member helper so image & texture load before sf::Sprite(tex) runs
 struct SpriteData {
     sf::Image img;
     sf::Texture tex;
@@ -976,7 +975,7 @@ private:
         Text lbTitle(font, "LEADERBOARD");
         lbTitle.setCharacterSize(34);
         lbTitle.setFillColor(sf::Color::Yellow);
-        lbTitle.center({1400.f, 320.f});
+        lbTitle.center({200.f, 320.f});
         gameWindow.draw(lbTitle);
 
         int limit = count < 5 ? count : 5;
@@ -986,7 +985,7 @@ private:
             Text entry(font, std::to_string(i + 1) + ". " + names[i] + " - " + std::to_string(scores[i]));
             entry.setCharacterSize(24);
             entry.setFillColor(sf::Color::White);
-            entry.center({1400.f, y});
+            entry.center({200.f, y});
             gameWindow.draw(entry);
             y += 42.f;
         }
